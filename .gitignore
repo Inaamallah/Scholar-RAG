@@ -1,0 +1,42 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+env/
+venv/
+.venv/
+ENV/
+src/__init__.py
+data
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
+
+# Streamlit local secrets
+.streamlit/secrets.toml
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Type checker / lint caches
+.mypy_cache/
+.ruff_cache/
+.pytype/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
