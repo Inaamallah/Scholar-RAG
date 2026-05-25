@@ -132,7 +132,7 @@ with st.sidebar:
 
 
 # --- MAIN UI ---
-st.markdown('<div class="title-gradient">Scholar RAG</div>', unsafe_allow_html=True)
+st.markdown('<div class="title-gradient">Scholar\'s RAG</div>', unsafe_allow_html=True)
 st.markdown('<div class="subtitle">An enterprise-grade, hallucination-free research engine.</div>', unsafe_allow_html=True)
 
 # 1. Create a temporary placeholder on the screen
