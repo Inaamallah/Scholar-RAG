@@ -21,7 +21,7 @@ GENERATION_MODEL = "gemini-2.5-flash"
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
-    page_title="Scholar RAG",
+    page_title="Scholar's RAG",
     page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded"
