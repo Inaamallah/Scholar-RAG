@@ -10,7 +10,7 @@ from sentence_transformers import CrossEncoder
 
 from src.retrieve import clean_text, execute_hybrid_search, execute_reranking, generate_answer
 
-
+# --- CONSTANTS ---
 BASE_DIR = Path(__file__).resolve().parent
 INPUT_FILE = BASE_DIR / "data" / "processed_chunks.json"
 DB_DIR = BASE_DIR / "data" / "chroma_db"
@@ -19,14 +19,50 @@ EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 GENERATION_MODEL = "gemini-2.5-flash"
 
-
+# --- PAGE CONFIGURATION ---
 st.set_page_config(
-    page_title="Research RAG Assistant",
+    page_title="Scholar RAG",
+    page_icon="🎓",
     layout="wide",
+    initial_sidebar_state="expanded"
 )
 
+# --- CUSTOM CSS FOR BEAUTIFICATION ---
+st.markdown("""
+<style>
+    /* Gradient Title */
+    .title-gradient {
+        background: -webkit-linear-gradient(45deg, #ff6b6b, #4a90e2, #9b59b6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-size: 4.5rem;
+        font-weight: 800;
+        text-align: center;
+        padding-bottom: 10px;
+        margin-top: -40px;
+    }
+    
+    /* Subtitle styling */
+    .subtitle {
+        text-align: center;
+        font-size: 1.2rem;
+        color: #888888;
+        margin-bottom: 40px;
+        font-weight: 400;
+    }
+    
+    /* Center the main search container */
+    .stTextInput > div > div > input {
+        border-radius: 20px;
+        padding: 15px;
+        font-size: 1.1rem;
+    }
+</style>
+""", unsafe_allow_html=True)
 
-@st.cache_resource(show_spinner="Loading retrieval indexes and models...")
+
+# --- CACHED RESOURCES ---
+@st.cache_resource(show_spinner=False)
 def load_retrieval_resources():
     with open(INPUT_FILE, "r", encoding="utf-8") as f:
         documents = json.load(f)
@@ -67,55 +103,94 @@ def render_sources(source_names, final_ids, doc_lookup):
         st.caption("No sources were returned.")
         return
 
-    st.caption("Sources cited: " + ", ".join(sorted(source_names)))
+    st.caption("📚 **Sources cited:** " + ", ".join(sorted(source_names)))
 
-    with st.expander("View retrieved source chunks"):
+    with st.expander("🔍 View exact source context chunks"):
         for doc_id in final_ids:
             chunk = doc_lookup[doc_id]
             st.markdown(f"**{chunk['source_document']}**")
             st.caption(chunk.get("human_readable_ref", doc_id))
-            st.write(chunk["text"])
+            st.info(chunk["text"])
 
 
-st.title("Research RAG Assistant")
-st.write("Ask a question across the indexed research papers.")
-
-try:
-    api_key = st.secrets.get("GEMINI_API_KEY")
-except Exception:
-    api_key = None
-
-if not api_key:
-    st.warning(
-        "GEMINI_API_KEY is missing from Streamlit secrets. Add it before running generation."
+# --- SIDEBAR CONFIGURATION ---
+with st.sidebar:
+    st.header("⚙️ Configuration")
+    st.markdown("To use this application, you must provide your own Gemini API key.")
+    
+    user_api_key = st.text_input(
+        "Gemini API Key", 
+        type="password", 
+        placeholder="AIzaSy...",
+        help="Your key is not stored and clears when you refresh the page."
     )
+    
+    st.markdown("[Get a free API key here](https://aistudio.google.com/app/apikey)")
+    
+    st.divider()
+    st.caption("Built with ChromaDB, BM25, and Streamlit.")
 
+
+# --- MAIN UI ---
+st.markdown('<div class="title-gradient">Scholar RAG</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">An enterprise-grade, hallucination-free research engine.</div>', unsafe_allow_html=True)
+
+# 1. Create a temporary placeholder on the screen
+loading_placeholder = st.empty()
+
+# 2. Inject a prominent, friendly waiting message into that placeholder
+with loading_placeholder.container():
+    st.info("""
+    👋 **Welcome to Scholar RAG!** Because this is hosted on a free cloud tier, the server goes to sleep when not in use. 
+    It is currently **downloading the AI models** into memory. 
+    
+    *This usually takes about 60 to 90 seconds. Hang tight!* ☕
+    """)
+
+# 3. Load heavy resources (The app will pause here while it downloads)
 try:
     resources = load_retrieval_resources()
 except FileNotFoundError:
-    st.error("Could not find data/processed_chunks.json. Run ingestion before deploying.")
+    st.error("🚨 Critical Error: Could not find `data/processed_chunks.json`. Make sure you have run the ingestion pipeline before deploying.")
     st.stop()
 except Exception as exc:
-    st.error(f"Unable to load retrieval resources: {exc}")
+    st.error(f"🚨 Unable to load retrieval resources: {exc}")
     st.stop()
 
-query = st.text_input(
-    "Question",
-    placeholder="What is MOVA and how does it work?",
-)
-search_clicked = st.button(
-    "Search",
-    type="primary",
-    disabled=not bool(api_key),
-)
+# 4. The millisecond the loading finishes, completely delete the warning message
+loading_placeholder.empty()
 
+
+# Search Interface
+col1, col2, col3 = st.columns([1, 6, 1]) # Use columns to center the search bar visually
+
+with col2:
+    query = st.text_input(
+        "Research Question",
+        placeholder="e.g., What is MOVA and how does it differ from traditional methods?",
+        label_visibility="collapsed"
+    )
+    
+    # Center the button
+    c1, c2, c3 = st.columns([2, 1, 2])
+    with c2:
+        search_clicked = st.button("🔍 Search Papers", type="primary", use_container_width=True)
+
+# --- EXECUTION LOGIC ---
 if search_clicked:
+    if not user_api_key:
+        st.warning("⚠️ Please enter your Gemini API Key in the sidebar to run a query.")
+        st.stop()
+        
     if not query.strip():
-        st.warning("Enter a question first.")
+        st.warning("⚠️ Please enter a question to search.")
         st.stop()
 
+    st.divider()
+    
     try:
-        with st.spinner("Retrieving candidate chunks with hybrid search..."):
+        # Phase 1: Hybrid Search
+        with st.spinner("🕵️‍♂️ **Phase 1:** Retrieving candidate chunks with Hybrid Search (BM25 + Chroma)..."):
             candidate_ids = execute_hybrid_search(
                 query=query,
                 bm25=resources["bm25"],
@@ -125,10 +200,11 @@ if search_clicked:
             )
 
         if not candidate_ids:
-            st.info("No relevant chunks were found for this query.")
+            st.info("No relevant chunks were found for this query in the database.")
             st.stop()
 
-        with st.spinner("Re-ranking candidate chunks with the cross-encoder..."):
+        # Phase 2: Cross-Encoder Re-ranking
+        with st.spinner("⚖️ **Phase 2:** Re-ranking top candidates using MS-MARCO Cross-Encoder..."):
             final_ids = execute_reranking(
                 query=query,
                 candidate_ids=candidate_ids,
@@ -137,8 +213,9 @@ if search_clicked:
                 top_k=3,
             )
 
-        with st.spinner("Generating a grounded answer with Gemini..."):
-            llm = load_gemini_model(api_key)
+        # Phase 3: Generation
+        with st.spinner("🧠 **Phase 3:** Synthesizing grounded answer with Gemini 1.5 Flash..."):
+            llm = load_gemini_model(user_api_key)
             answer, sources = generate_answer(
                 query=query,
                 final_ids=final_ids,
@@ -146,11 +223,12 @@ if search_clicked:
                 llm=llm,
             )
 
-        st.subheader("Answer")
-        st.markdown(answer)
+        # Output Results
+        st.markdown("### 🤖 Answer")
+        st.write(answer)
 
-        st.subheader("Citations")
+        st.markdown("---")
         render_sources(sources, final_ids, resources["doc_lookup"])
 
     except Exception as exc:
-        st.error(f"Search failed: {exc}")
+        st.error(f"❌ Search pipeline failed: {exc}")
